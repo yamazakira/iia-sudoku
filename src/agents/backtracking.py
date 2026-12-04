@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from typing import Iterator
 
 from agents.base import Agente
@@ -40,7 +39,6 @@ class Backtracking(Agente):
         self.limite_atingido = False
 
     def resolver(self) -> Iterator[Evento]:
-        inicio = time.perf_counter()
         ativos = [n for n in ("verificacao_antecipada", "propagacao_unitaria", "valor_unico") if self.params[n]]
         yield Log(f"Backtracking iniciado: célula={self.params['escolha_celula']}, "
                   f"valores={self.params['ordem_valores']}, poda={ativos or 'nenhuma'}")
@@ -59,7 +57,6 @@ class Backtracking(Agente):
             "deducoes": self.deducoes,
             "retrocessos": self.retrocessos,
             "profundidade_max": self.profundidade_max,
-            "tempo_s": round(time.perf_counter() - inicio, 4),
         }
         if sucesso:
             yield Log("Solução encontrada.", "sucesso")

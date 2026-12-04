@@ -36,6 +36,7 @@ class EstadoApp:
     velocidade_idx: int = 0
 
     logs: list[LinhaLog] = field(default_factory=list)
+    trace: list[LinhaLog] = field(default_factory=list)
     estatisticas: dict[str, Any] = field(default_factory=dict)
     resumo_final: dict[str, Any] = field(default_factory=dict)
 
@@ -52,11 +53,17 @@ class EstadoApp:
         self.custo_atual = None
         self.estatisticas.clear()
         self.resumo_final.clear()
+        self.trace.clear()
         self.status = self.STATUS_PARADO
 
     def adicionar_log(self, mensagem: str, nivel: str = "info", limite: int = 500) -> None:
         self.logs.append(LinhaLog(mensagem, nivel))
         del self.logs[:-limite]
+
+    def adicionar_trace(self, mensagem: str, nivel: str = "info", limite: int = 2000) -> None:
+        self.trace.append(LinhaLog(mensagem, nivel))
+        if len(self.trace) > limite * 1.5:
+            del self.trace[:-limite]
 
     @property
     def em_execucao(self) -> bool:
