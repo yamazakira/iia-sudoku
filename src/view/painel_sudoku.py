@@ -6,6 +6,7 @@ import streamlit as st
 
 from config import DIFICULDADES
 from controller.controller import Controller
+from model.board import Tabuleiro
 from view.estilo import ROTULOS_STATUS, rotulo
 from view.tabuleiro import html_tabuleiro
 
@@ -24,7 +25,36 @@ def painel_sudoku(ctrl: Controller) -> None:
         detalhes += f" · conflitos: {estado.custo_atual}"
     st.caption(detalhes)
     st.markdown(html_tabuleiro(estado, ctrl.ultima_celula), unsafe_allow_html=True)
-    st.progress(preenchidas / total, text=f"{preenchidas}/{total} células preenchidas")
+
+    if estado.custo_atual is not None:
+        _barra_feixe(estado.estatisticas)
+        exibido = Tabuleiro(estado.grade_exibida, estado.tabuleiro_original.fixas)
+        sem_conflito = total - len(exibido.posicoes_em_conflito())
+        st.progress(
+            sem_conflito / total,
+            text=f"{sem_conflito}/{total} células sem conflito · conflitos ativos: {estado.custo_atual}",
+        )
+    else:
+        st.progress(preenchidas / total, text=f"{preenchidas}/{total} células preenchidas")
+
+
+def _barra_feixe(estatisticas: dict) -> None:
+    custos = estatisticas.get("custos_feixe")
+    if not custos:
+        return
+    k_total = estatisticas.get("largura_feixe", len(custos))
+    diversidade = estatisticas.get("diversidade")
+    pilulas = []
+    for idx, c in enumerate(custos[:12]):
+        classe = "zero" if c == 0 else ("melhor" if idx == 0 else "")
+        pilulas.append(f'<span class="feixe-pilula {classe}">#{idx + 1}: {c}</span>')
+    if k_total > 12:
+        pilulas.append(f"<span>+{k_total - 12} estados</span>")
+    info_div = f" · diversidade: <b>{diversidade:.1f}%</b>" if diversidade is not None and k_total > 1 else ""
+    st.markdown(
+        f'<div class="feixe-barra"><span>Feixe (k={k_total}):</span>{"".join(pilulas)}{info_div}</div>',
+        unsafe_allow_html=True,
+    )
 
 
 def barra_lateral_sudoku(ctrl: Controller) -> None:

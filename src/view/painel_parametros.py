@@ -20,11 +20,13 @@ def painel_parametros(ctrl: Controller) -> None:
     if not agente.PARAMETROS:
         st.caption("Este algoritmo não possui parâmetros.")
         return
-    novos: dict[str, Any] = {}
+    novos: dict[str, Any] = dict(valores_atuais)
     colunas = st.columns(2)
     for i, spec in enumerate(agente.PARAMETROS):
+        valor_atual = valores_atuais.get(spec.nome, spec.padrao)
+        condicao_ok = all(novos.get(dep) in permitidos for dep, permitidos in spec.ativo_quando.items())
         with colunas[i % 2]:
-            novos[spec.nome] = _campo(spec, valores_atuais[spec.nome], agente.NOME, estado.em_execucao)
+            novos[spec.nome] = _campo(spec, valor_atual, agente.NOME, estado.em_execucao or not condicao_ok)
     ctrl.definir_parametros(novos)
     if estado.em_execucao:
         st.caption("Os parâmetros ficam bloqueados durante a execução. Use ⏹ Reiniciar para alterá-los.")

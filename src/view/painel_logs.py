@@ -42,19 +42,32 @@ def _resumo(ctrl: Controller) -> None:
     executor = ctrl.executor
     tempo_real = executor.tempo_real if executor else estado.resumo_final.get("tempo_real_s", 0.0)
     tempo_agente = executor.tempo_agente if executor else estado.resumo_final.get("tempo_agente_s", 0.0)
-    itens = [
-        ("Tentativas", _numero(metricas.tentativas)),
-        ("Deduções", _numero(metricas.deducoes)),
-        ("Desfeitas", _numero(metricas.desfeitas)),
-        ("Passos", _numero(executor.passos if executor else 0)),
-        ("Tempo real", _duracao(tempo_real)),
-        ("CPU agente", f"{tempo_agente:.2f}s"),
-    ]
+    if metricas.eh_busca_local:
+        custo_exibido = 0 if estado.resumo_final.get("sucesso") else (metricas.custo_final or 0)
+        itens = [
+            ("Conflitos", _numero(custo_exibido)),
+            ("Iterações", _numero(metricas.iteracoes)),
+            ("Avaliados", _numero(metricas.avaliados)),
+            ("Escapes", _numero(metricas.reinicios)),
+            ("Tempo real", _duracao(tempo_real)),
+            ("CPU agente", f"{tempo_agente:.2f}s"),
+        ]
+    else:
+        itens = [
+            ("Tentativas", _numero(metricas.tentativas)),
+            ("Deduções", _numero(metricas.deducoes)),
+            ("Desfeitas", _numero(metricas.desfeitas)),
+            ("Passos", _numero(executor.passos if executor else 0)),
+            ("Tempo real", _duracao(tempo_real)),
+            ("CPU agente", f"{tempo_agente:.2f}s"),
+        ]
     cartoes = "".join(f'<div class="cartao"><span>{nome}</span><b>{valor}</b></div>' for nome, valor in itens)
     st.markdown(f'<div class="cartoes">{cartoes}</div>', unsafe_allow_html=True)
     if estado.resumo_final:
         if estado.resumo_final.get("sucesso"):
             st.success("Solução encontrada.")
+        elif metricas.eh_busca_local and metricas.custo_final is not None:
+            st.warning(f"Busca encerrada sem zerar conflitos (menor custo obtido: {metricas.custo_final}).")
         else:
             st.error("O agente terminou sem solução.")
 

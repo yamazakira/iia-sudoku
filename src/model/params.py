@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -14,6 +14,7 @@ class Parametro:
     maximo: float | None = None
     opcoes: tuple = ()
     ajuda: str = ""
+    ativo_quando: dict[str, tuple[Any, ...]] = field(default_factory=dict)
 
     def converter(self, valor: Any) -> Any:
         if self.tipo == "escolha":
