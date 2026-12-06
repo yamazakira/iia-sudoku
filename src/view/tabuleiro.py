@@ -23,11 +23,18 @@ def html_tabuleiro(estado: EstadoApp, ultima: Posicao | None = None) -> str:
             texto = str(valor) if valor else ""
             celulas.append(f'<td class="{" ".join(classes)}" style="background:{fundo}">{texto}</td>')
         linhas.append("<tr>" + "".join(celulas) + "</tr>")
-    return f'<table class="sudoku">{"".join(linhas)}</table>{html_legenda()}'
+    modo_local = estado.custo_atual is not None
+    return f'<table class="sudoku">{"".join(linhas)}</table>{html_legenda(modo_local)}'
 
 
-def html_legenda() -> str:
+def html_legenda(modo_local: bool = False) -> str:
     # Monta a legenda das cores usadas no tabuleiro
-    itens = [("tentativa", "Tentativa"), ("dedução", "Dedução"), ("retrocesso", "Retrocesso")]
-    partes = "".join(f'<span style="background:{CORES_DESTAQUE[t]}"></span>{n}' for t, n in itens)
+    if modo_local:
+        partes = (
+            f'<span style="background:{CORES_DESTAQUE["troca"]}"></span>Troca no passo'
+            '<b style="color:#c0392b; margin:0 4px 0 10px;">9</b>Em conflito'
+        )
+    else:
+        itens = [("tentativa", "Tentativa"), ("dedução", "Dedução"), ("retrocesso", "Retrocesso")]
+        partes = "".join(f'<span style="background:{CORES_DESTAQUE[t]}"></span>{n}' for t, n in itens)
     return f'<div class="legenda">{partes}<span style="outline:2px solid #f39c12"></span>Última alteração</div>'
