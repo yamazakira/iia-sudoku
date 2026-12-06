@@ -30,6 +30,7 @@ class SubstituirGrade(Evento):
     grade: Grade
     rotulo: str = ""
     custo: int | None = None
+    dados: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
