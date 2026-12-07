@@ -208,11 +208,11 @@ class Controller:
                 especial = dados.get("evento_especial") if dados else ""
                 if custo == 0:
                     nivel = "sucesso"
-                elif especial in ("perturbação", "reinício"):
+                elif especial in ("perturbação", "reinício", "expurgo"):
                     nivel = "aviso"
                 else:
                     nivel = "info"
-                texto = f"{rotulo} (conflitos={custo})"
+                texto = f"{rotulo} (penalidade={custo})"
             case Finalizado(sucesso=sucesso):
                 texto, nivel = f"Fim: {'resolvido' if sucesso else 'sem solução'}", "aviso"
             case _:

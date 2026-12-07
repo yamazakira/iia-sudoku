@@ -57,6 +57,7 @@ def grafico_progresso(metricas: Metricas) -> Figure:
 
 
 def grafico_progresso_feixe(metricas: Metricas) -> Figure:
+    genetico = metricas.agente == "Algoritmo Genético"
     melhor = np.asarray(metricas.serie_custo, dtype=float)
     iteracoes = np.arange(len(melhor))
     tem_diversidade = len(metricas.serie_diversidade) == len(melhor)
@@ -86,16 +87,17 @@ def grafico_progresso_feixe(metricas: Metricas) -> Figure:
                     linestyle=":",
                     linewidth=0.9,
                     alpha=0.5,
-                    label="Perturbação / reinício" if idx == 0 else None,
+                    label=("Expurgo" if genetico else "Perturbação / reinício") if idx == 0 else None,
                 )
 
-    ax_custo.set_title("Convergência do Feixe", fontsize=9.5, fontweight="bold")
-    ax_custo.set_xlabel("Iteração", fontsize=8.5)
-    ax_custo.set_ylabel("Conflitos", fontsize=8.5)
-    ax_custo.set_ylim(-1, max(float(melhor.max(initial=1)), 4.0) * 1.08)
+    ax_custo.set_title("Convergência da população" if genetico else "Convergência do Feixe", fontsize=9.5, fontweight="bold")
+    ax_custo.set_xlabel("Geração" if genetico else "Iteração", fontsize=8.5)
+    ax_custo.set_ylabel("Penalidade", fontsize=8.5)
+    max_custo = max(melhor.max(initial=1), max(metricas.serie_custo_pior, default=0), max(metricas.serie_custo_medio, default=0))
+    ax_custo.set_ylim(-1, max(float(max_custo), 4.0) * 1.08)
     ax_custo.legend(loc="upper right", fontsize=7.5, frameon=False)
 
-    largura_k = int(metricas.parametros.get("largura_feixe", 1))
+    largura_k = int(metricas.parametros.get("tamanho_populacao" if genetico else "largura_feixe", 1))
     if tem_diversidade and largura_k > 1:
         div = np.asarray(metricas.serie_diversidade, dtype=float)
         ax_div.plot(iteracoes, div, color="#0d9488", linewidth=1.4, label="Diversidade")
@@ -115,8 +117,8 @@ def grafico_progresso_feixe(metricas: Metricas) -> Figure:
         )
         ax_div.set_ylim(0, 100)
 
-    ax_div.set_title(f"Diversidade do Feixe (k={largura_k})", fontsize=9.5, fontweight="bold")
-    ax_div.set_xlabel("Iteração", fontsize=8.5)
+    ax_div.set_title(f"Diversidade da população (n={largura_k})" if genetico else f"Diversidade do Feixe (k={largura_k})", fontsize=9.5, fontweight="bold")
+    ax_div.set_xlabel("Geração" if genetico else "Iteração", fontsize=8.5)
     ax_div.set_ylabel("Diferença de Hamming (%)", fontsize=8.5)
 
     fig.tight_layout()
@@ -205,9 +207,9 @@ def grafico_comparacao(tabela: pd.DataFrame) -> Figure:
     ax_tempo.bar(indices, tempos_ms, width=0.5, color=cores_barra)
     ax_tempo.set_xticks(indices, rotulos)
     ax_tempo.set_yscale("log")
-    ax_tempo.set_title("Tempo de CPU (verde = resolvido)", fontsize=9.5, fontweight="bold")
+    ax_tempo.set_title("Tempo do agente (verde = resolvido)", fontsize=9.5, fontweight="bold")
     ax_tempo.set_xlabel("Execução", fontsize=8.5)
-    ax_tempo.set_ylabel("Tempo CPU (ms, escala log)", fontsize=8.5)
+    ax_tempo.set_ylabel("Tempo do agente (ms, escala log)", fontsize=8.5)
 
     fig.tight_layout()
     return fig

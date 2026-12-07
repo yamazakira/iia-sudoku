@@ -86,7 +86,7 @@ class Metricas:
                 if "diversidade" in dados:
                     self.serie_diversidade.append(float(dados["diversidade"]))
                 especial = dados.get("evento_especial", "")
-                if especial in ("perturbação", "reinício"):
+                if especial in ("perturbação", "reinício", "expurgo"):
                     self.passos_escape.append((max(0, len(self.serie_custo) - 1), str(especial)))
             if self.grade_anterior is not None:
                 for l in range(9):
@@ -102,6 +102,9 @@ class Metricas:
             self.finalizado = True
             self.sucesso = evento.sucesso
             self.resumo_agente = dict(evento.resumo)
+            for campo in ("iteracoes", "avaliados", "reinicios"):
+                if campo in evento.resumo:
+                    setattr(self, campo, int(evento.resumo[campo]))
             if "custo_final" in evento.resumo and evento.resumo["custo_final"] is not None:
                 self.custo_final = int(evento.resumo["custo_final"])
 
