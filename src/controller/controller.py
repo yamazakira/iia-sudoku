@@ -28,17 +28,33 @@ class Controller:
         self.gerar_sudoku("medio")
 
     def selecionar_algoritmo(self, nome: str) -> None:
-        # Troca o algoritmo selecionado quando nada está em execução
-        if nome in AGENTES and not self.estado.em_execucao:
-            self.estado.algoritmo_selecionado = nome
+        if nome not in AGENTES or nome == self.estado.algoritmo_selecionado:
+            return
+        if self.estado.em_execucao:
+            self.parar()
+        self.estado.algoritmo_selecionado = nome
 
     def definir_parametros(self, valores: dict[str, Any]) -> None:
-        # Converte e guarda os parâmetros do algoritmo selecionado
         agente = AGENTES[self.estado.algoritmo_selecionado]
         atuais = self.estado.valores_parametros.setdefault(agente.NOME, agente.parametros_padrao())
+        mudou = False
+        convertidos: dict[str, Any] = {}
         for spec in agente.PARAMETROS:
             if spec.nome in valores:
-                atuais[spec.nome] = spec.converter(valores[spec.nome])
+                novo = spec.converter(valores[spec.nome])
+                convertidos[spec.nome] = novo
+                if atuais.get(spec.nome) != novo:
+                    mudou = True
+        if mudou and self.estado.em_execucao:
+            self.parar()
+        atuais.update(convertidos)
+
+    def restaurar_parametros_padrao(self) -> None:
+        agente = AGENTES[self.estado.algoritmo_selecionado]
+        padroes = agente.parametros_padrao()
+        if self.estado.valores_parametros.get(agente.NOME) != padroes and self.estado.em_execucao:
+            self.parar()
+        self.estado.valores_parametros[agente.NOME] = padroes
 
     def gerar_sudoku(self, dificuldade: str, semente: int | None = None) -> None:
         # Gera um novo sudoku aleatório e o carrega na tela

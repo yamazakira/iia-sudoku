@@ -5,9 +5,17 @@ from model.state import EstadoApp
 from view.estilo import CORES_DESTAQUE
 
 
-def html_tabuleiro(estado: EstadoApp, ultima: Posicao | None = None) -> str:
-    # Monta o HTML da grade 9x9 com cores de destaque e conflitos
-    exibido = Tabuleiro(estado.grade_exibida, estado.tabuleiro_original.fixas)
+def html_tabuleiro(
+    estado: EstadoApp,
+    ultima: Posicao | None = None,
+    mostrar_legenda: bool = True,
+    usar_original: bool = False,
+) -> str:
+    grade_base = estado.tabuleiro_original.grade if usar_original else estado.grade_exibida
+    destaques = {} if usar_original else estado.destaques
+    celula_foco = None if usar_original else ultima
+
+    exibido = Tabuleiro(grade_base, estado.tabuleiro_original.fixas)
     conflitos = exibido.posicoes_em_conflito()
     linhas = []
     for l in range(9):
@@ -17,24 +25,31 @@ def html_tabuleiro(estado: EstadoApp, ultima: Posicao | None = None) -> str:
             classes = ["fixa" if exibido.eh_fixa(l, c) else "preenchida"]
             if (l, c) in conflitos:
                 classes.append("conflito")
-            if ultima == (l, c):
+            if celula_foco == (l, c):
                 classes.append("ultima")
-            fundo = CORES_DESTAQUE.get(estado.destaques.get((l, c), ""), "#ffffff")
+            fundo = CORES_DESTAQUE.get(destaques.get((l, c), ""), "#ffffff")
             texto = str(valor) if valor else ""
             celulas.append(f'<td class="{" ".join(classes)}" style="background:{fundo}">{texto}</td>')
         linhas.append("<tr>" + "".join(celulas) + "</tr>")
-    modo_local = estado.custo_atual is not None
-    return f'<table class="sudoku">{"".join(linhas)}</table>{html_legenda(modo_local)}'
+
+    legenda = ""
+    modo_local = not usar_original and estado.custo_atual is not None
+    if mostrar_legenda and (destaques or celula_foco is not None or modo_local):
+        legenda = html_legenda(modo_local)
+    return f'<div class="moldura-sudoku"><table class="sudoku">{"".join(linhas)}</table>{legenda}</div>'
 
 
 def html_legenda(modo_local: bool = False) -> str:
-    # Monta a legenda das cores usadas no tabuleiro
     if modo_local:
-        partes = (
-            f'<span style="background:{CORES_DESTAQUE["troca"]}"></span>Troca no passo'
-            '<b style="color:#c0392b; margin:0 4px 0 10px;">9</b>Em conflito'
+        itens = (
+            f'<span class="legenda-item"><span class="legenda-cor" style="background:{CORES_DESTAQUE["troca"]}"></span>Troca</span>'
+            '<span class="legenda-item"><b style="color:#dc2626">9</b>Conflito</span>'
         )
     else:
-        itens = [("tentativa", "Tentativa"), ("dedução", "Dedução"), ("retrocesso", "Retrocesso")]
-        partes = "".join(f'<span style="background:{CORES_DESTAQUE[t]}"></span>{n}' for t, n in itens)
-    return f'<div class="legenda">{partes}<span style="outline:2px solid #f39c12"></span>Última alteração</div>'
+        pares = [("tentativa", "Tentativa"), ("dedução", "Dedução"), ("retrocesso", "Retrocesso")]
+        itens = "".join(
+            f'<span class="legenda-item"><span class="legenda-cor" style="background:{CORES_DESTAQUE[t]}"></span>{n}</span>'
+            for t, n in pares
+        )
+    foco = '<span class="legenda-item"><span class="legenda-foco"></span>Última célula</span>'
+    return f'<div class="legenda">{itens}{foco}</div>'

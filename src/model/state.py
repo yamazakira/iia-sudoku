@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from config import INTERVALO_PADRAO_S, PASSOS_POR_ATUALIZACAO_PADRAO
 from model.board import Grade, Posicao, Tabuleiro
 
 
@@ -34,6 +35,9 @@ class EstadoApp:
 
     status: str = STATUS_PARADO
     velocidade_idx: int = 0
+    intervalo_s: float = INTERVALO_PADRAO_S
+    passos_atualizacao: int = PASSOS_POR_ATUALIZACAO_PADRAO
+    passos_clique: int = 1
 
     logs: list[LinhaLog] = field(default_factory=list)
     trace: list[LinhaLog] = field(default_factory=list)

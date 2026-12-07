@@ -6,89 +6,136 @@ import streamlit as st
 
 from config import DIFICULDADES
 from controller.controller import Controller
-from model.board import Tabuleiro
-from view.estilo import ROTULOS_STATUS, rotulo
+from view.estilo import cabecalho_secao, rotulo
+from view.navegacao import rodape_etapa
 from view.tabuleiro import html_tabuleiro
 
+ROTULOS_MODO = {
+    "gerar": "Gerar",
+    "colar": "Colar texto",
+    "editar": "Editar grade",
+}
 
-def painel_sudoku(ctrl: Controller) -> None:
-    # Desenha o tabuleiro atual, o status e a barra de progresso
-    estado = ctrl.estado
-    preenchidas, total = ctrl.progresso
-    cabecalho, status = st.columns([3, 1])
-    cabecalho.subheader("Sudoku")
-    status.markdown(f"**{ROTULOS_STATUS.get(estado.status, estado.status)}**")
-    detalhes = f"Origem: {rotulo(estado.dificuldade) or '—'}"
-    if estado.rotulo_grade:
-        detalhes += f" · {estado.rotulo_grade}"
-    if estado.custo_atual is not None:
-        detalhes += f" · conflitos: {estado.custo_atual}"
-    st.caption(detalhes)
-    st.markdown(html_tabuleiro(estado, ctrl.ultima_celula), unsafe_allow_html=True)
 
-    if estado.custo_atual is not None:
-        _barra_feixe(estado.estatisticas)
-        exibido = Tabuleiro(estado.grade_exibida, estado.tabuleiro_original.fixas)
-        sem_conflito = total - len(exibido.posicoes_em_conflito())
-        st.progress(
-            sem_conflito / total,
-            text=f"{sem_conflito}/{total} células sem conflito · conflitos ativos: {estado.custo_atual}",
+def pagina_mapa(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
+    cabecalho_secao(
+        "Mapa",
+        "Gere um tabuleiro por nível de dificuldade, cole uma sequência de 81 dígitos ou edite as pistas.",
+    )
+
+    col_origem, col_previa = st.columns([1, 1.05], gap="large")
+
+    with col_origem:
+        modo = st.segmented_control(
+            "Modo de entrada",
+            options=("gerar", "colar", "editar"),
+            default="gerar",
+            format_func=lambda m: ROTULOS_MODO[m],
+            required=True,
+            label_visibility="collapsed",
         )
-    else:
-        st.progress(preenchidas / total, text=f"{preenchidas}/{total} células preenchidas")
+        with st.container(border=True):
+            if modo == "gerar":
+                _bloco_gerar(ctrl)
+            elif modo == "colar":
+                _bloco_colar(ctrl)
+            else:
+                _bloco_editar(ctrl)
+
+    with col_previa:
+        tabuleiro_base = ctrl.estado.tabuleiro_original
+        vazias = len(tabuleiro_base.vazias())
+        pistas = 81 - vazias
+        origem = rotulo(ctrl.estado.dificuldade) if ctrl.estado.dificuldade else "Personalizado"
+
+        st.markdown(
+            html_tabuleiro(ctrl.estado, mostrar_legenda=False, usar_original=True),
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            f'<div class="legenda"><span>Origem: <b>{origem}</b></span>'
+            f"<span>·</span><span><b>{pistas}</b> pistas fixas</span>"
+            f"<span>·</span><span><b>{vazias}</b> vazias</span></div>",
+            unsafe_allow_html=True,
+        )
+        if tabuleiro_base.conflitos() > 0:
+            st.warning("O tabuleiro atual possui pistas repetidas na mesma linha, coluna ou bloco.")
+
+    rodape_etapa(paginas, avancar=("agentes", "Escolher Agente"))
 
 
-def _barra_feixe(estatisticas: dict) -> None:
-    custos = estatisticas.get("custos_feixe")
-    if not custos:
-        return
-    k_total = estatisticas.get("largura_feixe", len(custos))
-    diversidade = estatisticas.get("diversidade")
-    pilulas = []
-    for idx, c in enumerate(custos[:12]):
-        classe = "zero" if c == 0 else ("melhor" if idx == 0 else "")
-        pilulas.append(f'<span class="feixe-pilula {classe}">#{idx + 1}: {c}</span>')
-    if k_total > 12:
-        pilulas.append(f"<span>+{k_total - 12} estados</span>")
-    info_div = f" · diversidade: <b>{diversidade:.1f}%</b>" if diversidade is not None and k_total > 1 else ""
-    st.markdown(
-        f'<div class="feixe-barra"><span>Feixe (k={k_total}):</span>{"".join(pilulas)}{info_div}</div>',
-        unsafe_allow_html=True,
+def _bloco_gerar(ctrl: Controller) -> None:
+    atual = ctrl.estado.dificuldade if ctrl.estado.dificuldade in DIFICULDADES else "medio"
+    dificuldade = st.segmented_control(
+        "Dificuldade",
+        options=DIFICULDADES,
+        default=atual,
+        format_func=rotulo,
+        required=True,
+    )
+    usar_semente = st.toggle("Fixar semente de geração", value=False)
+    semente: int | None = None
+    if usar_semente:
+        semente = int(st.number_input("Semente", min_value=0, value=42, step=1))
+
+    st.button(
+        "Gerar novo mapa",
+        icon=":material/refresh:",
+        type="primary",
+        width="stretch",
+        on_click=ctrl.gerar_sudoku,
+        args=(dificuldade, semente),
     )
 
 
-def barra_lateral_sudoku(ctrl: Controller) -> None:
-    # Desenha na barra lateral as opções para gerar ou colar um sudoku
-    bloqueado = ctrl.estado.em_execucao
-    with st.sidebar:
-        st.header("Obter sudoku")
-        dificuldade = st.selectbox("Dificuldade", DIFICULDADES, index=1, format_func=rotulo, disabled=bloqueado)
-        usar_semente = st.checkbox("Usar semente fixa", disabled=bloqueado)
-        semente = st.number_input("Semente", min_value=0, value=42, step=1, disabled=bloqueado or not usar_semente)
-        st.button("🎲 Gerar sudoku", width="stretch", disabled=bloqueado,
-                  on_click=ctrl.gerar_sudoku, args=(dificuldade, int(semente) if usar_semente else None))
-        st.divider()
-        texto = st.text_area("Colar sudoku (81 dígitos, 0 ou . = vazio)", height=90, disabled=bloqueado)
-        st.button("📋 Carregar texto", width="stretch", disabled=bloqueado or not texto.strip(),
-                  on_click=ctrl.carregar_texto, args=(texto,))
-        st.divider()
-        st.caption("Sudoku atual em texto:")
+def _bloco_colar(ctrl: Controller) -> None:
+    texto = st.text_area(
+        "Sequência de 81 dígitos (use 0 ou . para vazias)",
+        height=100,
+        placeholder="530070000600195000098000060800060003400803001700020006060000280000419005000080079",
+    )
+    if st.button(
+        "Carregar sequência",
+        icon=":material/upload:",
+        type="primary",
+        width="stretch",
+        disabled=not texto.strip(),
+    ):
+        if not ctrl.carregar_texto(texto):
+            st.error("Sequência inválida. Informe exatamente 81 dígitos (0-9 ou ponto).")
+        else:
+            st.rerun()
+
+    with st.expander("Copiar sequência do mapa atual", expanded=False):
         st.code(ctrl.estado.tabuleiro_original.para_string(), language=None, wrap_lines=True)
 
 
-def editor_manual(ctrl: Controller) -> None:
-    # Mostra uma tabela editável para inserir os números do sudoku manualmente
-    bloqueado = ctrl.estado.em_execucao
-    with st.expander("✏️ Editar sudoku manualmente", expanded=False):
-        grade = np.array(ctrl.estado.tabuleiro_original.grade)
-        tabela = pd.DataFrame(grade, columns=[str(c + 1) for c in range(9)], index=[str(l + 1) for l in range(9)])
-        configuracao = {col: st.column_config.NumberColumn(col, min_value=0, max_value=9, step=1, width="small")
-                        for col in tabela.columns}
-        editada = st.data_editor(tabela, column_config=configuracao, disabled=bloqueado,
-                                 key=f"editor_{ctrl.estado.tabuleiro_original.para_string()}")
-        colunas = st.columns(2)
-        colunas[0].button("Aplicar edição", width="stretch", disabled=bloqueado,
-                          on_click=ctrl.carregar_grade, args=(editada.fillna(0).astype(int).values.tolist(),))
-        colunas[1].button("Limpar tabuleiro", width="stretch", disabled=bloqueado,
-                          on_click=ctrl.carregar_grade, args=(np.zeros((9, 9), dtype=int).tolist(),))
-        st.caption("Use 0 para células vazias. Os números digitados viram pistas fixas.")
+def _bloco_editar(ctrl: Controller) -> None:
+    grade = np.array(ctrl.estado.tabuleiro_original.grade)
+    tabela = pd.DataFrame(grade, columns=[str(c + 1) for c in range(9)], index=[str(l + 1) for l in range(9)])
+    configuracao = {
+        col: st.column_config.NumberColumn(col, min_value=0, max_value=9, step=1, width="small")
+        for col in tabela.columns
+    }
+    editada = st.data_editor(
+        tabela,
+        column_config=configuracao,
+        key=f"editor_{ctrl.estado.tabuleiro_original.para_string()}",
+    )
+    st.caption("Use 0 para células vazias. Números entre 1 e 9 tornam-se pistas fixas.")
+    col1, col2 = st.columns(2)
+    col1.button(
+        "Aplicar",
+        icon=":material/check:",
+        type="primary",
+        width="stretch",
+        on_click=ctrl.carregar_grade,
+        args=(editada.fillna(0).astype(int).values.tolist(),),
+    )
+    col2.button(
+        "Limpar",
+        icon=":material/delete:",
+        width="stretch",
+        on_click=ctrl.carregar_grade,
+        args=(np.zeros((9, 9), dtype=int).tolist(),),
+    )
