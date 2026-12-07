@@ -1,5 +1,5 @@
 TITULO = "Agente Solucionador de Sudoku"
-TIMEOUT_S = 60.0
+TIMEOUT_S = 120.0
 LIMITE_LOGS = 500
 LIMITE_TRACE = 2000
 DIFICULDADES = ("facil", "medio", "dificil", "extremo")
