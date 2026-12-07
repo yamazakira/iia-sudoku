@@ -28,17 +28,33 @@ class Controller:
         self.gerar_sudoku("medio")
 
     def selecionar_algoritmo(self, nome: str) -> None:
-        # Troca o algoritmo selecionado quando nada está em execução
-        if nome in AGENTES and not self.estado.em_execucao:
-            self.estado.algoritmo_selecionado = nome
+        if nome not in AGENTES or nome == self.estado.algoritmo_selecionado:
+            return
+        if self.estado.em_execucao:
+            self.parar()
+        self.estado.algoritmo_selecionado = nome
 
     def definir_parametros(self, valores: dict[str, Any]) -> None:
-        # Converte e guarda os parâmetros do algoritmo selecionado
         agente = AGENTES[self.estado.algoritmo_selecionado]
-        atuais = self.estado.valores_parametros[agente.NOME]
+        atuais = self.estado.valores_parametros.setdefault(agente.NOME, agente.parametros_padrao())
+        mudou = False
+        convertidos: dict[str, Any] = {}
         for spec in agente.PARAMETROS:
             if spec.nome in valores:
-                atuais[spec.nome] = spec.converter(valores[spec.nome])
+                novo = spec.converter(valores[spec.nome])
+                convertidos[spec.nome] = novo
+                if atuais.get(spec.nome) != novo:
+                    mudou = True
+        if mudou and self.estado.em_execucao:
+            self.parar()
+        atuais.update(convertidos)
+
+    def restaurar_parametros_padrao(self) -> None:
+        agente = AGENTES[self.estado.algoritmo_selecionado]
+        padroes = agente.parametros_padrao()
+        if self.estado.valores_parametros.get(agente.NOME) != padroes and self.estado.em_execucao:
+            self.parar()
+        self.estado.valores_parametros[agente.NOME] = padroes
 
     def gerar_sudoku(self, dificuldade: str, semente: int | None = None) -> None:
         # Gera um novo sudoku aleatório e o carrega na tela
@@ -79,8 +95,10 @@ class Controller:
         self._descartar_execucao()
         estado.reiniciar_exibicao()
         nome = estado.algoritmo_selecionado
-        parametros = estado.valores_parametros[nome]
-        agente = AGENTES[nome](estado.tabuleiro_original, **parametros)
+        agente_cls = AGENTES[nome]
+        parametros = {**agente_cls.parametros_padrao(), **estado.valores_parametros.get(nome, {})}
+        estado.valores_parametros[nome] = parametros
+        agente = agente_cls(estado.tabuleiro_original, **parametros)
         self.metricas = Metricas.para(nome, estado.tabuleiro_original.grade, estado.dificuldade, parametros)
         self.executor = Executor(agente.resolver(), observadores=[self.metricas])
         estado.status = EstadoApp.STATUS_PAUSADO
@@ -150,11 +168,26 @@ class Controller:
                     estado.grade_exibida[l][c] = 0
                     estado.destaques[(l, c)] = "retrocesso"
                     self.ultima_celula = (l, c)
-                case SubstituirGrade(grade=grade, rotulo=rotulo, custo=custo):
+                case SubstituirGrade(grade=grade, rotulo=rotulo, custo=custo, dados=dados):
+                    primeira_grade = estado.custo_atual is None
+                    alteradas = [
+                        (l, c)
+                        for l in range(9)
+                        for c in range(9)
+                        if not estado.tabuleiro_original.eh_fixa(l, c) and estado.grade_exibida[l][c] != grade[l][c]
+                    ]
                     estado.grade_exibida = [linha[:] for linha in grade]
                     estado.rotulo_grade = rotulo
                     estado.custo_atual = custo
                     estado.destaques.clear()
+                    if not primeira_grade and alteradas:
+                        for pos in alteradas:
+                            estado.destaques[pos] = "troca"
+                        self.ultima_celula = alteradas[-1]
+                    else:
+                        self.ultima_celula = None
+                    if dados:
+                        estado.estatisticas.update(dados)
                 case Log(mensagem=mensagem, nivel=nivel):
                     self.log(mensagem, nivel)
                 case Estatisticas(dados=dados):
@@ -171,8 +204,15 @@ class Controller:
                 texto, nivel = f"Tentativa: L{l + 1} C{c + 1} ← {v}", "info"
             case Remover(linha=l, coluna=c):
                 texto, nivel = f"Retrocesso: apaga L{l + 1} C{c + 1}", "erro"
-            case SubstituirGrade(rotulo=rotulo, custo=custo):
-                texto, nivel = f"Nova grade: {rotulo} (custo={custo})", "info"
+            case SubstituirGrade(rotulo=rotulo, custo=custo, dados=dados):
+                especial = dados.get("evento_especial") if dados else ""
+                if custo == 0:
+                    nivel = "sucesso"
+                elif especial in ("perturbação", "reinício"):
+                    nivel = "aviso"
+                else:
+                    nivel = "info"
+                texto = f"{rotulo} (conflitos={custo})"
             case Finalizado(sucesso=sucesso):
                 texto, nivel = f"Fim: {'resolvido' if sucesso else 'sem solução'}", "aviso"
             case _:
@@ -185,6 +225,9 @@ class Controller:
         if evento.grade:
             estado.grade_exibida = [linha[:] for linha in evento.grade]
         estado.destaques.clear()
+        self.ultima_celula = None
+        if "custo_final" in evento.resumo and evento.resumo["custo_final"] is not None:
+            estado.custo_atual = int(evento.resumo["custo_final"])
         estado.status = EstadoApp.STATUS_CONCLUIDO
         if self.executor is not None:
             self.executor.pausar_cronometro()
