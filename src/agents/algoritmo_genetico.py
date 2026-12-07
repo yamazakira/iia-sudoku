@@ -22,7 +22,7 @@ class AlgoritmoGenetico(Agente):
         "Expurgo (Purge) para escapar de ótimos locais (Gerges, Zouein & Azar, 2018)."
     )
     PARAMETROS = [
-        Parametro("tamanho_populacao", "Tamanho da população (n)", "int", 700, 4, 5_000,
+        Parametro("tamanho_populacao", "Tamanho da população (n)", "int", 400, 4, 5_000,
                   ajuda="Número de grades (cromossomos) mantidas em cada geração."),
         Parametro("tamanho_torneio", "Torneio (K)", "int", 7, 2, 100,
                   ajuda="Quantidade de indivíduos sorteados em cada torneio para selecionar um pai."),
@@ -30,7 +30,7 @@ class AlgoritmoGenetico(Agente):
                   ajuda="Probabilidade de mutar o filho gerado pelo cruzamento."),
         Parametro("taxa_mutacao_pais", "Mutação dos pais (μ')", "float", 0.50, 0.0, 1.0,
                   ajuda="Probabilidade de mutar cada pai antes de escolher o melhor deles."),
-        Parametro("iteracoes_expurgo", "Iterações até expurgo (γ)", "int", 200, 1, 5_000,
+        Parametro("iteracoes_expurgo", "Gerações até expurgo (ρ)", "int", 200, 1, 5_000,
                   ajuda="Gerações sem alteração da função objetivo antes de acionar o Expurgo."),
         Parametro("max_iteracoes", "Máx. de iterações", "int", 3_000, 1, 1_000_000,
                   ajuda="Critério de parada pelo número máximo de gerações."),
@@ -59,7 +59,7 @@ class AlgoritmoGenetico(Agente):
 
         yield Log(
             f"Sudoku-GA iniciado: n={n}, K={k}, μ={mu}, μ'={mu_prime}, "
-            f"expurgo(γ)={gamma}, máx. iterações={max_iteracoes}"
+            f"expurgo(ρ)={gamma}, máx. gerações={max_iteracoes}"
         )
 
         if self.tab.conflitos() > 0:
@@ -74,7 +74,7 @@ class AlgoritmoGenetico(Agente):
             return
 
         # População P = Inicializar População Aleatória (3.1.2)
-        populacao = [EstadoLocal.aleatorio(self.tab, self.mapa, self.rng) for _ in range(n)]
+        populacao = [EstadoLocal.aleatorio(self.tab, self.mapa, self.rng, penalidade_pares=True) for _ in range(n)]
         populacao.sort(key=lambda e: e.custo)
         self.avaliados += n
 
@@ -128,7 +128,7 @@ class AlgoritmoGenetico(Agente):
             if melhor.custo == 0:
                 yield self._evento_grade(populacao, iteracao=it)
                 yield Log(
-                    f"Solução encontrada na geração {it} ({self.avaliados} indivíduos avaliados).",
+                    f"Solução encontrada na geração {it} ({self.avaliados} avaliações contabilizadas).",
                     "sucesso",
                 )
                 yield Finalizado(True, [linha[:] for linha in melhor.grade], self._resumo(True))

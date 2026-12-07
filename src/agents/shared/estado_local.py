@@ -55,13 +55,14 @@ class EstadoLocal:
     cont_coluna: list[list[int]]
     custo: int
     assinatura: tuple[int, ...]
+    penalidade_pares: bool = False
 
     @property
     def aptidao(self) -> float:
         return 1.0 / (1.0 + max(0, self.custo))
 
     @classmethod
-    def criar(cls, grade: Grade, posicoes_livres: list[Posicao]) -> EstadoLocal:
+    def criar(cls, grade: Grade, posicoes_livres: list[Posicao], penalidade_pares: bool = False) -> EstadoLocal:
         cont_linha = [[0] * 10 for _ in range(9)]
         cont_coluna = [[0] * 10 for _ in range(9)]
         for l in range(9):
@@ -78,21 +79,21 @@ class EstadoLocal:
             cc = cont_coluna[i]
             for v in range(1, 10):
                 if cl[v] > 1:
-                    custo += cl[v] - 1
+                    custo += cl[v] * (cl[v] - 1) // 2 if penalidade_pares else cl[v] - 1
                 if cc[v] > 1:
-                    custo += cc[v] - 1
+                    custo += cc[v] * (cc[v] - 1) // 2 if penalidade_pares else cc[v] - 1
         assinatura = tuple(grade[l][c] for l, c in posicoes_livres)
-        return cls(grade, cont_linha, cont_coluna, custo, assinatura)
+        return cls(grade, cont_linha, cont_coluna, custo, assinatura, penalidade_pares)
 
     @classmethod
-    def aleatorio(cls, tabuleiro: Tabuleiro, mapa: MapaBlocos, rng: random.Random) -> EstadoLocal:
+    def aleatorio(cls, tabuleiro: Tabuleiro, mapa: MapaBlocos, rng: random.Random, penalidade_pares: bool = False) -> EstadoLocal:
         grade = [linha[:] for linha in tabuleiro.grade]
         for livres, faltantes in zip(mapa.blocos_livres, mapa.blocos_faltantes):
             valores = faltantes[:]
             rng.shuffle(valores)
             for (l, c), v in zip(livres, valores):
                 grade[l][c] = v
-        return cls.criar(grade, mapa.posicoes_livres)
+        return cls.criar(grade, mapa.posicoes_livres, penalidade_pares)
 
     def celula_em_conflito(self, l: int, c: int) -> bool:
         v = self.grade[l][c]
@@ -103,6 +104,15 @@ class EstadoLocal:
         v2 = self.grade[l2][c2]
         if v1 == v2:
             return 0
+        if self.penalidade_pares:
+            delta = 0
+            if l1 != l2:
+                delta += -(self.cont_linha[l1][v1] - 1) + self.cont_linha[l1][v2]
+                delta += -(self.cont_linha[l2][v2] - 1) + self.cont_linha[l2][v1]
+            if c1 != c2:
+                delta += -(self.cont_coluna[c1][v1] - 1) + self.cont_coluna[c1][v2]
+                delta += -(self.cont_coluna[c2][v2] - 1) + self.cont_coluna[c2][v1]
+            return delta
         delta = 0
         if l1 != l2:
             cl1 = self.cont_linha[l1]
@@ -159,7 +169,7 @@ class EstadoLocal:
         assinatura_lista = list(self.assinatura)
         assinatura_lista[indice_pos[(l1, c1)]] = v2
         assinatura_lista[indice_pos[(l2, c2)]] = v1
-        return EstadoLocal(nova_grade, nova_cl, nova_cc, novo_custo, tuple(assinatura_lista))
+        return EstadoLocal(nova_grade, nova_cl, nova_cc, novo_custo, tuple(assinatura_lista), self.penalidade_pares)
 
 
 def perturbar_estado(
@@ -209,7 +219,9 @@ def cruzar_blocos(
                     for j in range(3):
                         nova_grade[bl + i][bc + j] = pai2.grade[bl + i][bc + j]
             bloco_idx += 1
-    return EstadoLocal.criar(nova_grade, mapa.posicoes_livres)
+    if pai1.penalidade_pares != pai2.penalidade_pares:
+        raise ValueError("Os pais devem usar a mesma função de penalidade")
+    return EstadoLocal.criar(nova_grade, mapa.posicoes_livres, pai1.penalidade_pares)
 
 
 def diversidade_populacao(estados: Sequence[EstadoLocal], num_livres: int) -> float:

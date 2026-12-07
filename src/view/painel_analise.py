@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import streamlit as st
 
 from controller.controller import Controller
@@ -34,6 +35,8 @@ def pagina_relatorio(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
         elif metricas.eh_busca_local:
             st.pyplot(grafico_progresso_feixe(metricas), clear_figure=True, width="content")
             _resumo_analitico_feixe(metricas)
+            if metricas.agente == "Algoritmo Genético":
+                _relatorio_genetico(metricas)
         else:
             st.pyplot(grafico_progresso(metricas), clear_figure=True, width="content")
 
@@ -43,7 +46,7 @@ def pagina_relatorio(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
         elif metricas.eh_busca_local:
             esq, dir_, _ = st.columns([1, 1, 0.45])
             esq.pyplot(
-                mapa_calor(metricas.tentativas_por_celula, "Trocas por célula", "Blues"),
+                mapa_calor(metricas.tentativas_por_celula, "Alterações no melhor por célula", "Blues"),
                 clear_figure=True,
                 width="content",
             )
@@ -52,6 +55,7 @@ def pagina_relatorio(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
                 clear_figure=True,
                 width="content",
             )
+            st.caption("Alterações e conflitos são contados nas grades exibidas, não em todos os indivíduos avaliados.")
         else:
             esq, dir_, _ = st.columns([1, 1, 0.45])
             esq.pyplot(
@@ -85,7 +89,7 @@ def _cabecalho_executivo(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
     tempo_cpu = executor.tempo_agente if executor else estado.resumo_final.get("tempo_agente_s", 0.0)
 
     if estado.status == estado.STATUS_CONCLUIDO:
-        veredito = "Resolvido" if estado.resumo_final.get("sucesso") else "Sem solução"
+        veredito = "Resolvido" if estado.resumo_final.get("sucesso") else ("Tempo limite" if executor and executor.estourou_tempo else "Não resolvido")
     else:
         veredito = "Em pausa"
 
@@ -95,7 +99,7 @@ def _cabecalho_executivo(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
     itens = [
         ("Resultado", veredito),
         (rotulo_esforco, formatar_numero(esforco)),
-        ("Tempo CPU", f"{tempo_cpu:.3f}s"),
+        ("Tempo do agente", f"{tempo_cpu:.3f}s"),
         ("Tempo real", formatar_duracao(tempo_real)),
     ]
     cartoes_html = "".join(f'<div class="cartao"><span>{nome}</span><b>{valor}</b></div>' for nome, valor in itens)
@@ -117,16 +121,46 @@ def _resumo_analitico_feixe(metricas) -> None:
     custo_ini = metricas.serie_custo[0]
     custo_min = int(min(metricas.serie_custo))
     div_media = float(np.mean(metricas.serie_diversidade)) if metricas.serie_diversidade else 0.0
+    genetico = metricas.agente == "Algoritmo Genético"
     viz_por_it = metricas.avaliados / max(metricas.iteracoes, 1)
 
     itens = [
-        ("Conflito inicial → mínimo", f"{custo_ini} → {custo_min}"),
-        ("Redução de conflitos", f"{custo_ini - custo_min}"),
-        ("Vizinhos / iteração", f"{viz_por_it:.1f}"),
+        ("Penalidade inicial → mínima", f"{custo_ini} → {custo_min}"),
+        ("Redução de penalidade", f"{custo_ini - custo_min}"),
+        (("Gerações" if genetico else "Vizinhos / iteração"), str(metricas.iteracoes) if genetico else f"{viz_por_it:.1f}"),
         ("Diversidade média", f"{div_media:.1f}%"),
     ]
     cartoes_html = "".join(f'<div class="cartao"><span>{n}</span><b>{v}</b></div>' for n, v in itens)
     st.markdown(f'<div class="grade-cartoes quatro">{cartoes_html}</div>', unsafe_allow_html=True)
+
+
+def _relatorio_genetico(metricas) -> None:
+    st.subheader("Resultados do algoritmo genético")
+    colunas = st.columns(3)
+    colunas[0].metric("Avaliações contabilizadas", formatar_numero(metricas.avaliados))
+    colunas[1].metric("Expurgos", formatar_numero(metricas.reinicios))
+    menor = min(metricas.serie_custo + ([metricas.custo_final] if metricas.custo_final is not None else []))
+    colunas[2].metric("Menor custo observado", str(menor))
+    st.caption("O custo por geração corresponde ao melhor indivíduo da população; após um expurgo, ele pode aumentar. O menor custo observado inclui o resultado final informado pelo agente.")
+    st.caption("A contagem de avaliações é uma estimativa das operações do agente: inclui pais cuja mutação pode não ocorrer e indivíduos gerados pelo expurgo.")
+    tabela = _geracoes_genetico(metricas)
+    st.dataframe(tabela, width="stretch", hide_index=True)
+    st.download_button("Exportar gerações em CSV", tabela.to_csv(index=False).encode("utf-8-sig"),
+                       "geracoes_algoritmo_genetico.csv", "text/csv", icon=":material/download:")
+
+
+def _geracoes_genetico(metricas) -> pd.DataFrame:
+    eventos = dict(metricas.passos_escape)
+    def valor(serie, indice):
+        return serie[indice] if indice < len(serie) else None
+    return pd.DataFrame([
+        {"geracao": i, "melhor_custo_populacao": custo,
+         "custo_medio": valor(metricas.serie_custo_medio, i),
+         "pior_custo": valor(metricas.serie_custo_pior, i),
+         "diversidade_percentual": valor(metricas.serie_diversidade, i),
+         "evento": eventos.get(i, "")}
+        for i, custo in enumerate(metricas.serie_custo)
+    ])
 
 
 def _historico(ctrl: Controller) -> None:

@@ -128,6 +128,8 @@ def _painel_execucao_ao_vivo(ctrl: Controller, paginas: dict[str, st.Page]) -> N
                 sem_conflito / total,
                 text=f"{sem_conflito}/{total} células sem conflito",
             )
+            if estado.algoritmo_selecionado == "Algoritmo Genético":
+                st.caption("Penalidade: número de pares de células com valores iguais em cada linha e coluna. Por exemplo, três números iguais na mesma linha formam 3 pares. Zero indica solução válida; o número de células em conflito é uma medida diferente.")
         else:
             st.progress(preenchidas / total, text=f"{preenchidas}/{total} células preenchidas")
 
@@ -156,9 +158,9 @@ def _renderizar_telemetria(ctrl: Controller) -> None:
     if metricas is None:
         modo_local = estado.algoritmo_selecionado in ALGORITMOS_LOCAIS
         itens = (
-            [("Conflitos", "—"), ("Iterações", "0"), ("Avaliados", "0"), ("Tempo CPU", "0.00s")]
+            [("Penalidade", "—"), ("Gerações" if estado.algoritmo_selecionado == "Algoritmo Genético" else "Iterações", "0"), ("Avaliados", "0"), ("Tempo do agente", "0.00s")]
             if modo_local
-            else [("Tentativas", "0"), ("Deduções", "0"), ("Retrocessos", "0"), ("Tempo CPU", "0.00s")]
+            else [("Tentativas", "0"), ("Deduções", "0"), ("Retrocessos", "0"), ("Tempo do agente", "0.00s")]
         )
     else:
         tempo_agente = executor.tempo_agente if executor else estado.resumo_final.get("tempo_agente_s", 0.0)
@@ -173,17 +175,17 @@ def _renderizar_telemetria(ctrl: Controller) -> None:
 
             rotulo_iter = "Gerações" if estado.algoritmo_selecionado == "Algoritmo Genético" else "Iterações"
             itens = [
-                ("Conflitos", formatar_numero(custo_exibido)),
+                ("Penalidade", formatar_numero(custo_exibido)),
                 (rotulo_iter, formatar_numero(metricas.iteracoes)),
                 ("Avaliados", formatar_numero(metricas.avaliados)),
-                ("CPU / Real", f"{tempo_agente:.2f}s · {formatar_duracao(tempo_real)}"),
+                ("Agente / Real", f"{tempo_agente:.2f}s · {formatar_duracao(tempo_real)}"),
             ]
         else:
             itens = [
                 ("Tentativas", formatar_numero(metricas.tentativas)),
                 ("Deduções", formatar_numero(metricas.deducoes)),
                 ("Retrocessos", formatar_numero(metricas.desfeitas)),
-                ("CPU / Real", f"{tempo_agente:.2f}s · {formatar_duracao(tempo_real)}"),
+                ("Agente / Real", f"{tempo_agente:.2f}s · {formatar_duracao(tempo_real)}"),
             ]
 
     cartoes_html = "".join(f'<div class="cartao"><span>{nome}</span><b>{valor}</b></div>' for nome, valor in itens)
@@ -198,13 +200,13 @@ def _resumo_populacao_compacto(estatisticas: dict, algoritmo: str) -> None:
     k_total = estatisticas.get("largura_feixe", len(custos))
     diversidade = estatisticas.get("diversidade")
     melhor = custos[0]
-    pior = custos[-1]
+    pior = estatisticas.get("custo_pior", custos[-1])
 
     eh_genetico = algoritmo == "Algoritmo Genético"
     etiqueta_grupo = f"População <b>N={k_total}</b>" if eh_genetico else f"Feixe <b>k={k_total}</b>"
     titulo_expander = "Detalhes dos indivíduos na população" if eh_genetico else "Detalhes dos estados no feixe"
 
-    partes = [f"<span>{etiqueta_grupo}</span>", f"<span>Faixa: <b>{melhor}–{pior}</b> conflitos</span>"]
+    partes = [f"<span>{etiqueta_grupo}</span>", f"<span>Faixa de penalidade: <b>{melhor}–{pior}</b></span>"]
     if diversidade is not None and k_total > 1:
         partes.append(f"<span>Diversidade: <b>{diversidade:.1f}%</b></span>")
     st.markdown(f'<div class="resumo-feixe">{"<span>·</span>".join(partes)}</div>', unsafe_allow_html=True)
@@ -227,7 +229,7 @@ def _banner_resultado(ctrl: Controller, paginas: dict[str, st.Page]) -> None:
         if estado.resumo_final.get("sucesso"):
             st.success("Solução encontrada.")
         elif metricas and metricas.eh_busca_local and metricas.custo_final is not None:
-            st.warning(f"Encerrado sem zerar conflitos (menor custo: {metricas.custo_final}).")
+            st.warning(f"Encerrado sem zerar a penalidade (último resultado: {metricas.custo_final}).")
         else:
             st.error("Execução encerrada sem encontrar solução.")
 
