@@ -15,6 +15,7 @@ class Parametro:
     opcoes: tuple = ()
     ajuda: str = ""
     ativo_quando: dict[str, tuple[Any, ...]] = field(default_factory=dict)
+    avancado: bool = False
 
     def converter(self, valor: Any) -> Any:
         if self.tipo == "escolha":
